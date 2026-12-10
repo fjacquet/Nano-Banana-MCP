@@ -13,17 +13,27 @@ import {
   McpError,
 } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
-import { buildGenerationConfig, VALID_PRESETS } from "./generation-config.js";
-import { extensionForMimeType, mimeTypeForPath } from "./image-mime.js";
-import { validateImagePath } from "./image-path.js";
+import {
+  buildGenerationConfig,
+  VALID_BACKGROUNDS,
+  VALID_PRESETS,
+} from "./generation-config.js";
+import {
+  extensionForMimeType,
+  isVectorMimeType,
+  mimeTypeForPath,
+} from "./image-mime.js";
+import { MAX_IMAGE_SIZE_BYTES, validateImagePath } from "./image-path.js";
+import { INLINE_BUDGET_BYTES, planOutputs } from "./output-plan.js";
 
 const { version: PACKAGE_VERSION } = createRequire(import.meta.url)(
   "../package.json",
 ) as { version: string };
 
-const DEFAULT_MODEL = "gemini-nano-banana-2.1";
+const DEFAULT_MODEL = "gemini-nano-banana-3";
 const SUPPORTED_MODELS = [
   DEFAULT_MODEL,
+  "gemini-nano-banana-2.1",
   "gemini-3.1-flash-image",
   "gemini-3.1-flash-lite-image",
   "gemini-2.5-flash-image",
@@ -58,7 +68,7 @@ const ConfigSchema = z.object({
 
 type Config = z.infer<typeof ConfigSchema>;
 
-const MODEL_DESCRIPTION = `Model to use. "${DEFAULT_MODEL}" (default, Nano Banana 2.1 — pro quality at Flash speed), "gemini-3.1-flash-image" (Nano Banana 2, previous default), "gemini-3.1-flash-lite-image" (Nano Banana 2 Lite — fastest and cheapest, 1K output only), "gemini-2.5-flash-image" (legacy fast), or "gemini-3-pro-image" (Nano Banana Pro, highest quality)`;
+const MODEL_DESCRIPTION = `Model to use. "${DEFAULT_MODEL}" (default, Nano Banana 3 — newest; supports background, svg and upscale_image), "gemini-nano-banana-2.1" (Nano Banana 2.1, previous default), "gemini-3.1-flash-image" (Nano Banana 2), "gemini-3.1-flash-lite-image" (Nano Banana 2 Lite — fastest and cheapest, 1K output only), "gemini-2.5-flash-image" (legacy fast), or "gemini-3-pro-image" (Nano Banana Pro)`;
 
 const ModelOpt = z
   .enum(SUPPORTED_MODELS)
@@ -87,7 +97,7 @@ const ThinkingLevelOpt = z
   .enum(VALID_THINKING_LEVELS)
   .optional()
   .describe(
-    `How much the model reasons before drawing. "minimal" is fastest and cheapest; "high" is best for complex prompts (infographics, text in images, several consistent characters). Default: the model's own ("medium" on "${DEFAULT_MODEL}"). "gemini-3.1-flash-image" and "gemini-3.1-flash-lite-image" accept only "minimal" or "high"; "gemini-2.5-flash-image" does not support thinking levels.`,
+    `How much the model reasons before drawing. "minimal" is fastest and cheapest; "high" is best for complex prompts (infographics, text in images, several consistent characters). Default: the model's own ("medium" on "${DEFAULT_MODEL}" and "gemini-nano-banana-2.1"). "gemini-3.1-flash-image" and "gemini-3.1-flash-lite-image" accept only "minimal" or "high"; "gemini-2.5-flash-image" does not support thinking levels.`,
   );
 
 // Google rejects Search grounding on this model (checked against the live API).
@@ -98,6 +108,20 @@ const UseGoogleSearchOpt = z
   .optional()
   .describe(
     `Enable Google Search grounding for fact-aware image generation. Not supported on "${NO_GROUNDING_MODEL}".`,
+  );
+
+const BackgroundOpt = z
+  .enum(VALID_BACKGROUNDS)
+  .optional()
+  .describe(
+    `Background of the output image. "transparent" returns a PNG with an alpha channel (for logos, stickers, cut-outs); "opaque" forces a filled background; "auto" lets the model decide. Supported on "${DEFAULT_MODEL}".`,
+  );
+
+const SvgOpt = z
+  .boolean()
+  .optional()
+  .describe(
+    `Return the image as a layered SVG (one named group per element) plus a PNG preview. New images tend to come back as true vector shapes; edits of a photo may keep bitmap layers embedded in the SVG. The SVG is saved and its path returned; the PNG preview is shown and can be edited further with continue_editing. Supported on "${DEFAULT_MODEL}".`,
   );
 
 const ConfigureGeminiShape = {
@@ -117,6 +141,8 @@ const GenerateImageShape = {
   imageSize: ImageSizeOpt,
   useGoogleSearch: UseGoogleSearchOpt,
   thinkingLevel: ThinkingLevelOpt,
+  background: BackgroundOpt,
+  svg: SvgOpt,
 };
 
 const EditImageShape = {
@@ -140,6 +166,8 @@ const EditImageShape = {
   imageSize: ImageSizeOpt,
   useGoogleSearch: UseGoogleSearchOpt,
   thinkingLevel: ThinkingLevelOpt,
+  background: BackgroundOpt,
+  svg: SvgOpt,
 };
 
 const ContinueEditingShape = {
@@ -156,6 +184,24 @@ const ContinueEditingShape = {
   imageSize: ImageSizeOpt,
   useGoogleSearch: UseGoogleSearchOpt,
   thinkingLevel: ThinkingLevelOpt,
+  background: BackgroundOpt,
+  svg: SvgOpt,
+};
+
+const UpscaleImageShape = {
+  imagePaths: z
+    .array(z.string())
+    .min(1)
+    .max(4)
+    .describe(
+      "Full file paths of the images to upscale (1 to 4; only 1 with 8K). Content is kept unchanged; one output per input, in order.",
+    ),
+  imageSize: z
+    .enum(["2K", "4K", "8K"])
+    .describe(
+      `Target resolution. "8K" takes about 35 seconds, needs an input of about 2K or more, and produces files too large to display or to edit further: they are saved and returned by path.`,
+    ),
+  model: ModelOpt,
 };
 
 interface ImagePart {
@@ -180,6 +226,7 @@ interface SavedImage {
 type GenerateImageArgs = z.infer<z.ZodObject<typeof GenerateImageShape>>;
 type EditImageArgs = z.infer<z.ZodObject<typeof EditImageShape>>;
 type ContinueEditingArgs = z.infer<z.ZodObject<typeof ContinueEditingShape>>;
+type UpscaleImageArgs = z.infer<z.ZodObject<typeof UpscaleImageShape>>;
 
 class NanoBananaMCP {
   private server: McpServer;
@@ -227,6 +274,15 @@ class NanoBananaMCP {
         inputSchema: EditImageShape,
       },
       async (args) => this.editImage(args),
+    );
+
+    this.server.registerTool(
+      "upscale_image",
+      {
+        description: `Upscale existing image files to 2K, 4K or 8K without changing their content. Use this instead of edit_image when the user only wants a bigger or sharper version. Requires "${DEFAULT_MODEL}".`,
+        inputSchema: UpscaleImageShape,
+      },
+      async (args) => this.upscaleImage(args),
     );
 
     this.server.registerTool(
@@ -286,43 +342,67 @@ class NanoBananaMCP {
         groundingMetadata?: { webSearchQueries?: string[] };
       }>;
     },
-    prefix: string,
+    prefix: "generated" | "edited" | "upscaled",
     promptText: string,
     warnings: string[],
   ): Promise<CallToolResult> {
     const content: CallToolResult["content"] = [];
-    const savedFiles: string[] = [];
-    let textContent = "";
+    const parts = response.candidates?.[0]?.content?.parts ?? [];
+    const textContent = parts.map((part) => part.text ?? "").join("");
+    const images = parts.flatMap((part) =>
+      part.inlineData?.data
+        ? [
+            {
+              data: part.inlineData.data,
+              mimeType: part.inlineData.mimeType || "image/png",
+            },
+          ]
+        : [],
+    );
+    const decisions = planOutputs(
+      images.map(({ data, mimeType }) => ({
+        mimeType,
+        sizeBytes: Buffer.byteLength(data, "base64"),
+      })),
+      {
+        inlineBudgetBytes: INLINE_BUDGET_BYTES,
+        editableMaxBytes: MAX_IMAGE_SIZE_BYTES,
+      },
+    );
 
     const imagesDir = this.getImagesDirectory();
     await fs.mkdir(imagesDir, { recursive: true, mode: 0o755 });
 
-    if (response.candidates?.[0]?.content?.parts) {
-      for (const part of response.candidates[0].content.parts) {
-        if (part.text) {
-          textContent += part.text;
-        }
-
-        if (part.inlineData?.data) {
-          const saved = await this.saveImage(
-            imagesDir,
-            prefix,
-            part.inlineData.data,
-            part.inlineData.mimeType,
-          );
-          savedFiles.push(saved.filePath);
-          this.lastImagePath = saved.filePath;
-
-          content.push({
-            type: "image" as const,
-            data: part.inlineData.data,
-            mimeType: saved.mimeType,
-          });
-        }
+    const savedLines: string[] = [];
+    let editablePath: string | null = null;
+    for (const [i, image] of images.entries()) {
+      const saved = await this.saveImage(
+        imagesDir,
+        prefix,
+        image.data,
+        image.mimeType,
+      );
+      const { inline, editable } = decisions[i];
+      if (editable) editablePath = saved.filePath;
+      if (inline) {
+        content.push({
+          type: "image" as const,
+          data: image.data,
+          mimeType: saved.mimeType,
+        });
+        savedLines.push(`- ${saved.filePath}`);
+      } else {
+        const reason = isVectorMimeType(image.mimeType) ? "SVG" : "too large";
+        savedLines.push(`- ${saved.filePath} (not displayed: ${reason})`);
       }
     }
+    // Never leave continue_editing pointing at an older image this response replaced.
+    if (images.length > 0) this.lastImagePath = editablePath;
 
-    let statusText = `Image ${prefix === "generated" ? "generated" : "edited"} with nano-banana!\n\nPrompt: "${promptText}"`;
+    let statusText = `Image ${prefix} with nano-banana!`;
+    if (promptText) {
+      statusText += `\n\nPrompt: "${promptText}"`;
+    }
 
     if (textContent) {
       statusText += `\n\nDescription: ${textContent}`;
@@ -338,10 +418,14 @@ class NanoBananaMCP {
       statusText += `\n\nWarnings:\n${warnings.map((w) => `- ${w}`).join("\n")}`;
     }
 
-    if (savedFiles.length > 0) {
-      statusText += `\n\nImage saved to:\n${savedFiles.map((f) => `- ${f}`).join("\n")}`;
-      statusText += `\n\nTo modify this image, use: continue_editing`;
-      statusText += `\nTo check current image info, use: get_last_image_info`;
+    if (images.length > 0) {
+      statusText += `\n\nImage saved to:\n${savedLines.join("\n")}`;
+      if (editablePath) {
+        statusText += `\n\nTo modify this image, use: continue_editing`;
+        statusText += `\nTo check current image info, use: get_last_image_info`;
+      } else {
+        statusText += `\n\nNothing from this response can be edited further with continue_editing.`;
+      }
     } else {
       statusText += `\n\nNote: No image was generated. The model may have returned only text.`;
     }
@@ -417,6 +501,8 @@ class NanoBananaMCP {
       imageSize,
       useGoogleSearch,
       thinkingLevel,
+      background,
+      svg,
     } = args;
     const resolvedModel = this.resolveModel(model);
 
@@ -434,6 +520,8 @@ class NanoBananaMCP {
         imageSize,
         useGoogleSearch,
         thinkingLevel,
+        background,
+        task: svg ? "svg_layering" : undefined,
       });
 
       const response = await this.genAI!.models.generateContent({
@@ -470,6 +558,8 @@ class NanoBananaMCP {
       imageSize,
       useGoogleSearch,
       thinkingLevel,
+      background,
+      svg,
     } = args;
     const resolvedModel = this.resolveModel(model);
 
@@ -524,6 +614,8 @@ class NanoBananaMCP {
         imageSize,
         useGoogleSearch,
         thinkingLevel,
+        background,
+        task: svg ? "svg_layering" : undefined,
       });
 
       const response = await this.genAI!.models.generateContent({
@@ -582,6 +674,63 @@ For the most secure setup, add this to your MCP configuration:
     return {
       content: [{ type: "text", text: statusText + sourceInfo }],
     };
+  }
+
+  private async upscaleImage(args: UpscaleImageArgs): Promise<CallToolResult> {
+    if (!this.ensureConfigured()) {
+      throw new McpError(
+        ErrorCode.InvalidRequest,
+        "Gemini API token not configured. Use configure_gemini_token first.",
+      );
+    }
+
+    const { imagePaths, imageSize, model } = args;
+    if (imageSize === "8K" && imagePaths.length > 1) {
+      throw new McpError(
+        ErrorCode.InvalidParams,
+        "8K upscale takes one image at a time (each takes about 35 seconds).",
+      );
+    }
+    const resolvedModel = this.resolveModel(model);
+
+    const imageParts: ContentPart[] = [];
+    for (const imagePath of imagePaths) {
+      await validateImagePath(imagePath);
+      imageParts.push({
+        inlineData: {
+          data: (await fs.readFile(imagePath)).toString("base64"),
+          mimeType: mimeTypeForPath(imagePath),
+        },
+      });
+    }
+
+    try {
+      const config = buildGenerationConfig({ imageSize, task: "upscale" });
+      const response = await this.genAI!.models.generateContent({
+        model: resolvedModel,
+        contents: [{ parts: imageParts }],
+        ...(config && { config }),
+      });
+
+      const outputCount =
+        response.candidates?.[0]?.content?.parts?.filter(
+          (part) => part.inlineData?.data,
+        ).length ?? 0;
+      const warnings =
+        outputCount === imagePaths.length
+          ? []
+          : [
+              `Sent ${imagePaths.length} image(s) but received ${outputCount}; outputs may not match inputs in order.`,
+            ];
+
+      return await this.buildImageResponse(response, "upscaled", "", warnings);
+    } catch (error) {
+      if (error instanceof McpError) throw error;
+      throw new McpError(
+        ErrorCode.InternalError,
+        `Failed to upscale image: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
   }
 
   private async continueEditing(

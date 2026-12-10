@@ -1,6 +1,6 @@
 {
   "name": "@fjacquet/nano-banana-mcp",
-  "version": "3.3.0",
+  "version": "4.0.0",
   "mcpName": "io.github.fjacquet/nano-banana-mcp",
   "description": "MCP server for AI image generation and editing using Google Gemini (Flash + Pro models)",
   "main": "dist/index.js",
@@ -49,21 +49,21 @@
     "url": "https://github.com/fjacquet/Nano-Banana-MCP/issues"
   },
   "engines": {
-    "node": ">=18.0.0"
+    "node": ">=24.0.0"
   },
   "dependencies": {
-    "@google/genai": "^2.8.0",
-    "@modelcontextprotocol/sdk": "^1.32.1",
-    "zod": "^4.4.3"
+    "@google/genai": "^3.9.0",
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@biomejs/biome": "^2.5.12",
-    "@jest/globals": "^30.4.1",
+    "@biomejs/biome": "^2.6.10",
+    "@jest/globals": "^30.5.2",
     "@types/jest": "^30.0.0",
-    "@types/node": "^25.9.2",
-    "jest": "^30.4.2",
-    "ts-jest": "^29.4.11",
-    "tsx": "^4.22.4",
+    "@types/node": "^25.9.12",
+    "jest": "^30.5.2",
+    "ts-jest": "^29.4.15",
+    "tsx": "^4.23.15",
     "typescript": "^6.0.3",
     "vitepress": "2.0.0-alpha.18"
   },

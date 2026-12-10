@@ -85,13 +85,14 @@ npx -y github:fjacquet/Nano-Banana-MCP
 
 ## Model Selection
 
-Five models are available:
+Six models are available:
 
 | Model | ID | Use Case |
 |-------|-----|----------|
-| **Nano Banana 2.1** | `gemini-nano-banana-2.1` | Pro quality at Flash speed — default for all tools |
+| **Nano Banana 3** | `gemini-nano-banana-3` | Newest — default for all tools; transparent background, layered SVG, upscale to 8K |
+| **Nano Banana 2.1** | `gemini-nano-banana-2.1` | Previous default — pro quality at Flash speed |
 | **Nano Banana Pro** | `gemini-3-pro-image` | Professional quality, advanced reasoning |
-| **Nano Banana 2** | `gemini-3.1-flash-image` | Previous default |
+| **Nano Banana 2** | `gemini-3.1-flash-image` | Fast general use |
 | **Nano Banana 2 Lite** | `gemini-3.1-flash-lite-image` | Fastest and cheapest — 1K output only, no Google Search grounding |
 | **Nano Banana** | `gemini-2.5-flash-image` | Legacy — shut down by Google on 2027-03-15 |
 

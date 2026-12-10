@@ -4,16 +4,17 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-Nano-Banana MCP is a Model Context Protocol server that provides AI image generation and editing via Google Gemini. It exposes 6 MCP tools and is distributed as an npm package (`@fjacquet/nano-banana-mcp`) runnable with `npx nano-banana-mcp`.
+Nano-Banana MCP is a Model Context Protocol server that provides AI image generation and editing via Google Gemini. It exposes 7 MCP tools and is distributed as an npm package (`@fjacquet/nano-banana-mcp`) runnable with `npx nano-banana-mcp`.
 
 Supported models (`SUPPORTED_MODELS` in `src/index.ts`):
-- `gemini-nano-banana-2.1` (default, `DEFAULT_MODEL`) — Nano Banana 2.1
+- `gemini-nano-banana-3` (default, `DEFAULT_MODEL`) — Nano Banana 3; only model with `background`, `svg`, `upscale_image`
+- `gemini-nano-banana-2.1` — Nano Banana 2.1, previous default
 - `gemini-3-pro-image` — Nano Banana Pro, highest quality
-- `gemini-3.1-flash-image` — Nano Banana 2, previous default
+- `gemini-3.1-flash-image` — Nano Banana 2
 - `gemini-3.1-flash-lite-image` — Nano Banana 2 Lite, 1K output only; the only model refused with `useGoogleSearch` (`NO_GROUNDING_MODEL`)
 - `gemini-2.5-flash-image` — legacy, Google shutdown 2027-03-15
 
-All are called through `models.generateContent` (not the Interactions API). Check Google's deprecations page before changing IDs: https://ai.google.dev/gemini-api/docs/deprecations
+All are called through `models.generateContent` (not the Interactions API). `background` and `task` (svg, upscale) only work on API version `v1alpha` (`v1beta` answers `Unknown name`), so `buildGenerationConfig` sets `httpOptions.apiVersion` for those requests only. Check Google's deprecations page before changing IDs: https://ai.google.dev/gemini-api/docs/deprecations
 
 ## Build & Development Commands
 
@@ -36,15 +37,15 @@ Server: `src/index.ts`, class `NanoBananaMCP`. `src/image-mime.ts` holds the one
 - Wraps MCP SDK `McpServer`; the 6 tools are registered with `registerTool()` and Zod input shapes; stdio transport
 - Config priority: `GEMINI_API_KEY` env var (what MCP client `env` blocks set) > `~/.nano-banana-config.json`
 - `validateImagePath()` (`src/image-path.ts`) enforces allowed extensions, the 20MB limit, and allowed roots (home, tmpdir, cwd unless cwd is a system path)
-- `buildImageResponse()` / `saveImage()` are shared by the generate and edit flows; images go to `<cwd>/generated_imgs`, falling back to `~/nano-banana-images` when cwd is a system or temp path
-- `resolveModel()` validates the optional model parameter against `SUPPORTED_MODELS`; `buildGenerationConfig()` in `src/generation-config.ts` maps `aspectRatio` / `imageSize` / `useGoogleSearch` / `thinkingLevel` to the request config (`thinkingLevel` is sent upper-cased; Google's API rejects levels a model doesn't support, so there is no per-model table here)
+- `buildImageResponse()` / `saveImage()` are shared by the generate, edit and upscale flows; `planOutputs()` (`src/output-plan.ts`) decides which images are returned inline (`INLINE_BUDGET_BYTES` = 7 MB total per response, so the base64 message stays under the MCP SDK's 10 MB stdio limit; never SVG; `continue_editing` keeps the 20 MB input limit) and which one `continue_editing` may use; images go to `<cwd>/generated_imgs`, falling back to `~/nano-banana-images` when cwd is a system or temp path
+- `resolveModel()` validates the optional model parameter against `SUPPORTED_MODELS`; `buildGenerationConfig()` in `src/generation-config.ts` maps `aspectRatio` / `imageSize` / `useGoogleSearch` / `thinkingLevel` / `background` / `task` to the request config (`thinkingLevel` is sent upper-cased; Google's API rejects levels a model doesn't support, so there is no per-model table here)
 - Tool handlers pass the whole parsed `args` object through. A handler that picks fields by name silently drops new options; `test-integration.ts` guards this for `generate_image`.
 
 ## Key Technical Details
 
 - **Module system**: ESM (`"type": "module"`, target ES2022, module NodeNext)
 - **Strict mode**: enabled
-- **Runtime**: Node.js >= 18.0.0 (CI runs Node 24)
+- **Runtime**: Node.js >= 24.0.0
 - **Validation**: Zod for config and tool inputs, custom validators for image paths
 - **Entry point**: `dist/index.js` with shebang for npm binary
 - **Unused var convention**: prefix with `_`

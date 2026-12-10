@@ -1,5 +1,10 @@
 import { describe, expect, test } from "@jest/globals";
-import { extensionForMimeType, mimeTypeForPath } from "../image-mime.js";
+import {
+  ALLOWED_IMAGE_EXTENSIONS,
+  extensionForMimeType,
+  isVectorMimeType,
+  mimeTypeForPath,
+} from "../image-mime.js";
 
 describe("Image MIME mapping", () => {
   test("names saved files after the MIME type Gemini returns", () => {
@@ -29,5 +34,16 @@ describe("Image MIME mapping", () => {
   test("reads MIME type from the extension, case-insensitively", () => {
     expect(mimeTypeForPath("/a/b/photo.JPEG")).toBe("image/jpeg");
     expect(mimeTypeForPath("/a/b/photo.png")).toBe("image/png");
+  });
+
+  test("saves SVG output as .svg without accepting .svg as input", () => {
+    expect(extensionForMimeType("image/svg+xml")).toBe(".svg");
+    expect(ALLOWED_IMAGE_EXTENSIONS).not.toContain(".svg");
+  });
+
+  test("identifies vector output", () => {
+    expect(isVectorMimeType("image/svg+xml")).toBe(true);
+    expect(isVectorMimeType("image/png")).toBe(false);
+    expect(isVectorMimeType(undefined)).toBe(false);
   });
 });

@@ -58,4 +58,30 @@ describe("buildGenerationConfig", () => {
       thinkingConfig: { thinkingLevel: "MEDIUM" },
     });
   });
+
+  test("sends background upper-cased in imageConfig, on v1alpha", () => {
+    expect(buildGenerationConfig({ background: "transparent" })).toEqual({
+      imageConfig: { background: "TRANSPARENT" },
+      httpOptions: { apiVersion: "v1alpha" },
+    });
+  });
+
+  test("sends task upper-cased, merged with imageSize", () => {
+    expect(buildGenerationConfig({ task: "upscale", imageSize: "4K" })).toEqual(
+      {
+        imageConfig: { imageSize: "4K", task: "UPSCALE" },
+        httpOptions: { apiVersion: "v1alpha" },
+      },
+    );
+    expect(buildGenerationConfig({ task: "svg_layering" })).toEqual({
+      imageConfig: { task: "SVG_LAYERING" },
+      httpOptions: { apiVersion: "v1alpha" },
+    });
+  });
+
+  test("plain options keep the default API version", () => {
+    expect(
+      buildGenerationConfig({ imageSize: "2K", thinkingLevel: "high" }),
+    ).not.toHaveProperty("httpOptions");
+  });
 });
