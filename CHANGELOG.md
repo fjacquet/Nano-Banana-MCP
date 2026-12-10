@@ -21,8 +21,9 @@
   (the default version rejects these fields); other requests are unchanged.
 
 ### Changed
-- A response shows at most 20 MB of images in total; larger output (e.g. an
-  8K upscale, ~76 MB in testing) is saved and listed by path only.
+- A response shows at most 7 MB of images in total, so the encoded message
+  stays under the MCP SDK's 10 MB stdio limit. Further images (a second 2K
+  upscale, usually any 4K or 8K result) are saved and listed by path only.
 - `continue_editing` no longer falls back to an older image when the latest
   response produced nothing it can read back (SVG only, or too large); it
   asks for a new image instead.

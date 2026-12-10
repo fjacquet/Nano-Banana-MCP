@@ -24,7 +24,7 @@ import {
   mimeTypeForPath,
 } from "./image-mime.js";
 import { MAX_IMAGE_SIZE_BYTES, validateImagePath } from "./image-path.js";
-import { planOutputs } from "./output-plan.js";
+import { INLINE_BUDGET_BYTES, planOutputs } from "./output-plan.js";
 
 const { version: PACKAGE_VERSION } = createRequire(import.meta.url)(
   "../package.json",
@@ -364,7 +364,10 @@ class NanoBananaMCP {
         mimeType,
         sizeBytes: Buffer.byteLength(data, "base64"),
       })),
-      MAX_IMAGE_SIZE_BYTES,
+      {
+        inlineBudgetBytes: INLINE_BUDGET_BYTES,
+        editableMaxBytes: MAX_IMAGE_SIZE_BYTES,
+      },
     );
 
     const imagesDir = this.getImagesDirectory();

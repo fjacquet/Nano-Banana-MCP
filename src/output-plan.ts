@@ -1,5 +1,9 @@
 import { isVectorMimeType } from "./image-mime.js";
 
+// MCP SDK stdio readers reject a message over 10MB (STDIO_DEFAULT_MAX_BUFFER_SIZE),
+// and base64 grows images by 4/3: 7MB of images leaves room for the JSON and text.
+export const INLINE_BUDGET_BYTES = 7 * 1024 * 1024;
+
 export interface OutputImage {
   mimeType: string;
   sizeBytes: number;
@@ -10,17 +14,20 @@ export interface OutputDecision {
   editable: boolean; // continue_editing can read it back
 }
 
-// The inline budget is for the whole response: several large images must not
-// add up to a JSON-RPC message the client cannot handle.
+export interface OutputLimits {
+  inlineBudgetBytes: number; // total for the whole response
+  editableMaxBytes: number; // continue_editing input limit
+}
+
 export function planOutputs(
   images: OutputImage[],
-  maxBytes: number,
+  { inlineBudgetBytes, editableMaxBytes }: OutputLimits,
 ): OutputDecision[] {
   let inlineTotal = 0;
   return images.map(({ mimeType, sizeBytes }) => {
     if (isVectorMimeType(mimeType)) return { inline: false, editable: false };
-    const inline = inlineTotal + sizeBytes <= maxBytes;
+    const inline = inlineTotal + sizeBytes <= inlineBudgetBytes;
     if (inline) inlineTotal += sizeBytes;
-    return { inline, editable: sizeBytes <= maxBytes };
+    return { inline, editable: sizeBytes <= editableMaxBytes };
   });
 }

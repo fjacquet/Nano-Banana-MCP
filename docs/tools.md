@@ -93,7 +93,7 @@ Shared by `generate_image`, `edit_image` and `continue_editing`. All are optiona
 | `background` | `auto`, `transparent`, `opaque` | Nano Banana 3. `transparent` returns a PNG with an alpha channel (logos, stickers, cut-outs). |
 | `svg` | `true` / `false` | Nano Banana 3. Returns a layered SVG (one named group per element, e.g. `layer-banana`, `layer-typography`) plus a PNG preview. The SVG is saved and listed by path; the PNG preview is shown and becomes the image `continue_editing` works on. |
 
-**Large and vector output.** A response shows at most 20 MB of images in total; anything beyond that is saved and listed by path with "not displayed: too large". SVG files are always listed by path ("not displayed: SVG").
+**Large and vector output.** A response shows at most 7 MB of images in total (MCP clients reject messages over 10 MB, and images grow by a third when encoded); anything beyond that is saved and listed by path with "not displayed: too large". SVG files are always listed by path ("not displayed: SVG").
 
 **Output format.** You cannot choose it directly: the Gemini API does not accept an output format for these models. `background: "transparent"` returns PNG, and `svg: true` returns SVG plus a PNG preview. In testing (Nov 2026) `gemini-nano-banana-2.1`, `gemini-3.1-flash-image`, `gemini-3.1-flash-lite-image` and `gemini-3-pro-image` all returned JPEG whatever the aspect ratio, size or grounding, and only the legacy `gemini-2.5-flash-image` returned PNG. Saved files get the matching extension (`.jpg` or `.png`).
 
