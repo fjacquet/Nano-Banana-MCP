@@ -51,6 +51,12 @@ class IntegrationTester {
         },
         "Google Search grounding is not supported",
       );
+      await this.testToolCallRejected(
+        "upscale_image allows one image at 8K",
+        "upscale_image",
+        { imagePaths: ["/nonexistent/a.png", "/nonexistent/b.png"], imageSize: "8K" },
+        "8K upscale takes one image at a time",
+      );
       await this.testRegistryMetadata();
       await this.testConfigurationHandling();
       await this.testToolSchema();

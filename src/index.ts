@@ -188,6 +188,22 @@ const ContinueEditingShape = {
   svg: SvgOpt,
 };
 
+const UpscaleImageShape = {
+  imagePaths: z
+    .array(z.string())
+    .min(1)
+    .max(4)
+    .describe(
+      "Full file paths of the images to upscale (1 to 4; only 1 with 8K). Content is kept unchanged; one output per input, in order.",
+    ),
+  imageSize: z
+    .enum(["2K", "4K", "8K"])
+    .describe(
+      `Target resolution. "8K" takes about 35 seconds, needs an input of about 2K or more, and produces files too large to display or to edit further: they are saved and returned by path.`,
+    ),
+  model: ModelOpt,
+};
+
 interface ImagePart {
   inlineData: {
     data: string;
@@ -210,6 +226,7 @@ interface SavedImage {
 type GenerateImageArgs = z.infer<z.ZodObject<typeof GenerateImageShape>>;
 type EditImageArgs = z.infer<z.ZodObject<typeof EditImageShape>>;
 type ContinueEditingArgs = z.infer<z.ZodObject<typeof ContinueEditingShape>>;
+type UpscaleImageArgs = z.infer<z.ZodObject<typeof UpscaleImageShape>>;
 
 class NanoBananaMCP {
   private server: McpServer;
@@ -257,6 +274,15 @@ class NanoBananaMCP {
         inputSchema: EditImageShape,
       },
       async (args) => this.editImage(args),
+    );
+
+    this.server.registerTool(
+      "upscale_image",
+      {
+        description: `Upscale existing image files to 2K, 4K or 8K without changing their content. Use this instead of edit_image when the user only wants a bigger or sharper version. Requires "${DEFAULT_MODEL}".`,
+        inputSchema: UpscaleImageShape,
+      },
+      async (args) => this.upscaleImage(args),
     );
 
     this.server.registerTool(
@@ -645,6 +671,63 @@ For the most secure setup, add this to your MCP configuration:
     return {
       content: [{ type: "text", text: statusText + sourceInfo }],
     };
+  }
+
+  private async upscaleImage(args: UpscaleImageArgs): Promise<CallToolResult> {
+    if (!this.ensureConfigured()) {
+      throw new McpError(
+        ErrorCode.InvalidRequest,
+        "Gemini API token not configured. Use configure_gemini_token first.",
+      );
+    }
+
+    const { imagePaths, imageSize, model } = args;
+    if (imageSize === "8K" && imagePaths.length > 1) {
+      throw new McpError(
+        ErrorCode.InvalidParams,
+        "8K upscale takes one image at a time (each takes about 35 seconds).",
+      );
+    }
+    const resolvedModel = this.resolveModel(model);
+
+    const imageParts: ContentPart[] = [];
+    for (const imagePath of imagePaths) {
+      await validateImagePath(imagePath);
+      imageParts.push({
+        inlineData: {
+          data: (await fs.readFile(imagePath)).toString("base64"),
+          mimeType: mimeTypeForPath(imagePath),
+        },
+      });
+    }
+
+    try {
+      const config = buildGenerationConfig({ imageSize, task: "upscale" });
+      const response = await this.genAI!.models.generateContent({
+        model: resolvedModel,
+        contents: [{ parts: imageParts }],
+        ...(config && { config }),
+      });
+
+      const outputCount =
+        response.candidates?.[0]?.content?.parts?.filter(
+          (part) => part.inlineData?.data,
+        ).length ?? 0;
+      const warnings =
+        outputCount === imagePaths.length
+          ? []
+          : [
+              `Sent ${imagePaths.length} image(s) but received ${outputCount}; outputs may not match inputs in order.`,
+            ];
+
+      return await this.buildImageResponse(response, "upscaled", "", warnings);
+    } catch (error) {
+      if (error instanceof McpError) throw error;
+      throw new McpError(
+        ErrorCode.InternalError,
+        `Failed to upscale image: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
   }
 
   private async continueEditing(
