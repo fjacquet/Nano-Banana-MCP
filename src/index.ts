@@ -14,8 +14,13 @@ import {
 } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
 import { buildGenerationConfig, VALID_PRESETS } from "./generation-config.js";
-import { extensionForMimeType, mimeTypeForPath } from "./image-mime.js";
-import { validateImagePath } from "./image-path.js";
+import {
+  extensionForMimeType,
+  isVectorMimeType,
+  mimeTypeForPath,
+} from "./image-mime.js";
+import { MAX_IMAGE_SIZE_BYTES, validateImagePath } from "./image-path.js";
+import { planOutputs } from "./output-plan.js";
 
 const { version: PACKAGE_VERSION } = createRequire(import.meta.url)(
   "../package.json",
@@ -286,43 +291,64 @@ class NanoBananaMCP {
         groundingMetadata?: { webSearchQueries?: string[] };
       }>;
     },
-    prefix: string,
+    prefix: "generated" | "edited" | "upscaled",
     promptText: string,
     warnings: string[],
   ): Promise<CallToolResult> {
     const content: CallToolResult["content"] = [];
-    const savedFiles: string[] = [];
-    let textContent = "";
+    const parts = response.candidates?.[0]?.content?.parts ?? [];
+    const textContent = parts.map((part) => part.text ?? "").join("");
+    const images = parts.flatMap((part) =>
+      part.inlineData?.data
+        ? [
+            {
+              data: part.inlineData.data,
+              mimeType: part.inlineData.mimeType || "image/png",
+            },
+          ]
+        : [],
+    );
+    const decisions = planOutputs(
+      images.map(({ data, mimeType }) => ({
+        mimeType,
+        sizeBytes: Buffer.byteLength(data, "base64"),
+      })),
+      MAX_IMAGE_SIZE_BYTES,
+    );
 
     const imagesDir = this.getImagesDirectory();
     await fs.mkdir(imagesDir, { recursive: true, mode: 0o755 });
 
-    if (response.candidates?.[0]?.content?.parts) {
-      for (const part of response.candidates[0].content.parts) {
-        if (part.text) {
-          textContent += part.text;
-        }
-
-        if (part.inlineData?.data) {
-          const saved = await this.saveImage(
-            imagesDir,
-            prefix,
-            part.inlineData.data,
-            part.inlineData.mimeType,
-          );
-          savedFiles.push(saved.filePath);
-          this.lastImagePath = saved.filePath;
-
-          content.push({
-            type: "image" as const,
-            data: part.inlineData.data,
-            mimeType: saved.mimeType,
-          });
-        }
+    const savedLines: string[] = [];
+    let editablePath: string | null = null;
+    for (const [i, image] of images.entries()) {
+      const saved = await this.saveImage(
+        imagesDir,
+        prefix,
+        image.data,
+        image.mimeType,
+      );
+      const { inline, editable } = decisions[i];
+      if (editable) editablePath = saved.filePath;
+      if (inline) {
+        content.push({
+          type: "image" as const,
+          data: image.data,
+          mimeType: saved.mimeType,
+        });
+        savedLines.push(`- ${saved.filePath}`);
+      } else {
+        const reason = isVectorMimeType(image.mimeType) ? "SVG" : "too large";
+        savedLines.push(`- ${saved.filePath} (not displayed: ${reason})`);
       }
     }
+    // Never leave continue_editing pointing at an older image this response replaced.
+    if (images.length > 0) this.lastImagePath = editablePath;
 
-    let statusText = `Image ${prefix === "generated" ? "generated" : "edited"} with nano-banana!\n\nPrompt: "${promptText}"`;
+    let statusText = `Image ${prefix} with nano-banana!`;
+    if (promptText) {
+      statusText += `\n\nPrompt: "${promptText}"`;
+    }
 
     if (textContent) {
       statusText += `\n\nDescription: ${textContent}`;
@@ -338,10 +364,14 @@ class NanoBananaMCP {
       statusText += `\n\nWarnings:\n${warnings.map((w) => `- ${w}`).join("\n")}`;
     }
 
-    if (savedFiles.length > 0) {
-      statusText += `\n\nImage saved to:\n${savedFiles.map((f) => `- ${f}`).join("\n")}`;
-      statusText += `\n\nTo modify this image, use: continue_editing`;
-      statusText += `\nTo check current image info, use: get_last_image_info`;
+    if (images.length > 0) {
+      statusText += `\n\nImage saved to:\n${savedLines.join("\n")}`;
+      if (editablePath) {
+        statusText += `\n\nTo modify this image, use: continue_editing`;
+        statusText += `\nTo check current image info, use: get_last_image_info`;
+      } else {
+        statusText += `\n\nNothing from this response can be edited further with continue_editing.`;
+      }
     } else {
       statusText += `\n\nNote: No image was generated. The model may have returned only text.`;
     }

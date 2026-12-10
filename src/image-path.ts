@@ -4,7 +4,7 @@ import path from "node:path";
 import { ErrorCode, McpError } from "@modelcontextprotocol/sdk/types.js";
 import { ALLOWED_IMAGE_EXTENSIONS } from "./image-mime.js";
 
-const MAX_IMAGE_SIZE_BYTES = 20 * 1024 * 1024; // 20MB
+export const MAX_IMAGE_SIZE_BYTES = 20 * 1024 * 1024; // 20MB
 
 export async function validateImagePath(filePath: string): Promise<void> {
   const resolved = path.resolve(filePath);
