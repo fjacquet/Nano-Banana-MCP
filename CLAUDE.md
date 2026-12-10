@@ -44,7 +44,7 @@ Server: `src/index.ts`, class `NanoBananaMCP`. `src/image-mime.ts` holds the one
 
 - **Module system**: ESM (`"type": "module"`, target ES2022, module NodeNext)
 - **Strict mode**: enabled
-- **Runtime**: Node.js >= 18.0.0 (CI runs Node 24)
+- **Runtime**: Node.js >= 24.0.0
 - **Validation**: Zod for config and tool inputs, custom validators for image paths
 - **Entry point**: `dist/index.js` with shebang for npm binary
 - **Unused var convention**: prefix with `_`

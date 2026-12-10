@@ -8,7 +8,7 @@
 [![npm downloads](https://img.shields.io/npm/dm/@fjacquet/nano-banana-mcp.svg)](https://www.npmjs.com/package/@fjacquet/nano-banana-mcp)
 [![GitHub release](https://img.shields.io/github/v/release/fjacquet/Nano-Banana-MCP?sort=semver)](https://github.com/fjacquet/Nano-Banana-MCP/releases/latest)
 [![MCP Registry](https://img.shields.io/badge/MCP%20Registry-io.github.fjacquet%2Fnano--banana--mcp-blue)](https://registry.modelcontextprotocol.io/v0/servers?search=io.github.fjacquet/nano-banana-mcp)
-[![Node.js >= 18](https://img.shields.io/badge/node-%3E%3D18-brightgreen.svg)](https://nodejs.org)
+[![Node.js >= 24](https://img.shields.io/badge/node-%3E%3D24-brightgreen.svg)](https://nodejs.org)
 [![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178c6.svg)](https://www.typescriptlang.org)
 [![License: MIT](https://img.shields.io/github/license/fjacquet/Nano-Banana-MCP)](LICENSE)
 
@@ -100,7 +100,7 @@ npm run typecheck    # Type-check
 npm run docs:dev     # VitePress docs
 ```
 
-Requires Node.js >= 18.0.0 (CI runs Node 24).
+Requires Node.js >= 24.0.0.
 
 ## CI/CD
 

@@ -49,10 +49,10 @@
     "url": "https://github.com/fjacquet/Nano-Banana-MCP/issues"
   },
   "engines": {
-    "node": ">=18.0.0"
+    "node": ">=24.0.0"
   },
   "dependencies": {
-    "@google/genai": "^2.8.0",
+    "@google/genai": "^3.9.0",
     "@modelcontextprotocol/sdk": "^1.32.1",
     "zod": "^4.4.3"
   },
