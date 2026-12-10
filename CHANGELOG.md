@@ -1,5 +1,33 @@
 # Changelog
 
+## [4.0.0] - 2026-12-10
+
+### Breaking
+- Requires Node.js >= 24 (was >= 18; `@google/genai` 3 needs >= 22).
+- Default model is now `gemini-nano-banana-3` (Nano Banana 3). Pass
+  `model: "gemini-nano-banana-2.1"` to keep the previous default.
+
+### Added
+- `gemini-nano-banana-3` model. All previous models stay available.
+- `background` option (`"auto"` | `"transparent"` | `"opaque"`) on
+  `generate_image`, `edit_image` and `continue_editing`. `"transparent"`
+  returns a PNG with an alpha channel.
+- `svg` option on the same tools: returns a layered SVG plus a PNG preview.
+  The SVG is saved and listed by path; the preview is shown and is what
+  `continue_editing` works on.
+- `upscale_image` tool: 1 to 4 images to `2K` / `4K`, or one image to `8K`,
+  without changing their content.
+- `background` and `svg`/upscale requests go to Gemini API version `v1alpha`
+  (the default version rejects these fields); other requests are unchanged.
+
+### Changed
+- A response shows at most 20 MB of images in total; larger output (e.g. an
+  8K upscale, ~76 MB in testing) is saved and listed by path only.
+- `continue_editing` no longer falls back to an older image when the latest
+  response produced nothing it can read back (SVG only, or too large); it
+  asks for a new image instead.
+- `@google/genai` 3.9; all dependencies updated, `npm audit` clean.
+
 ## [3.3.0] - 2026-11-08
 
 ### Added

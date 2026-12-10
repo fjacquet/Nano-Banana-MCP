@@ -1,6 +1,6 @@
 {
   "name": "@fjacquet/nano-banana-mcp",
-  "version": "3.3.0",
+  "version": "4.0.0",
   "mcpName": "io.github.fjacquet/nano-banana-mcp",
   "description": "MCP server for AI image generation and editing using Google Gemini (Flash + Pro models)",
   "main": "dist/index.js",

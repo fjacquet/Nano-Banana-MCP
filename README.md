@@ -18,8 +18,9 @@ An MCP server for AI image generation and editing using Google Gemini. Works wit
 
 ## What differs from upstream
 
-- Five Gemini models (default Nano Banana 2.1) instead of Gemini 2.5 Flash Image only
-- Image options: aspect ratio, `preset` shapes, resolution, thinking level, Google Search grounding
+- Six Gemini models (default Nano Banana 3) instead of Gemini 2.5 Flash Image only
+- Image options: aspect ratio, `preset` shapes, resolution, thinking level, Google Search grounding, transparent background, layered SVG
+- Upscaling to 2K, 4K or 8K (`upscale_image`)
 - Image path validation (allowed extensions, 20MB limit, allowed roots) with unit tests
 - Built on the MCP SDK `McpServer` with Zod-validated tool inputs
 - Automated CI, CodeQL and OSV security scans, docs site, and npm publishing with provenance via OIDC
@@ -31,9 +32,10 @@ An MCP server for AI image generation and editing using Google Gemini. Works wit
 
 | Brand name | Model ID | Notes |
 |---|---|---|
-| **Nano Banana 2.1** | `gemini-nano-banana-2.1` | Default — pro quality at Flash speed |
+| **Nano Banana 3** | `gemini-nano-banana-3` | Default — transparent background, layered SVG, upscaling |
+| **Nano Banana 2.1** | `gemini-nano-banana-2.1` | Previous default — pro quality at Flash speed |
 | **Nano Banana Pro** | `gemini-3-pro-image` | Highest quality, advanced reasoning |
-| **Nano Banana 2** | `gemini-3.1-flash-image` | Previous default |
+| **Nano Banana 2** | `gemini-3.1-flash-image` | Fast general use |
 | **Nano Banana 2 Lite** | `gemini-3.1-flash-lite-image` | Fastest and cheapest — 1K output only, no Google Search grounding |
 | **Nano Banana** | `gemini-2.5-flash-image` | Legacy — shut down by Google on 2027-03-15 |
 
@@ -72,6 +74,7 @@ Continue editing to make it more dramatic
 | `generate_image` | Create new images from text prompts |
 | `edit_image` | Modify existing images with optional reference images |
 | `continue_editing` | Iteratively edit the last image |
+| `upscale_image` | Upscale images to 2K, 4K or 8K without changing them |
 | `get_last_image_info` | Get info about the last image |
 | `configure_gemini_token` | Set API key |
 | `get_configuration_status` | Check configuration |
@@ -85,6 +88,8 @@ The three generation/editing tools accept these optional parameters:
 | `imageSize` | Output resolution |
 | `useGoogleSearch` | Google Search grounding; the queries run are listed in the output |
 | `thinkingLevel` | Reasoning effort |
+| `background` | `transparent` / `opaque` / `auto` (Nano Banana 3) |
+| `svg` | Layered SVG plus PNG preview (Nano Banana 3) |
 
 See [docs/tools.md](docs/tools.md) for the full API reference, [docs/configuration.md](docs/configuration.md) for setup details, and [docs/workflows.md](docs/workflows.md) for usage patterns.
 
