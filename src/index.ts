@@ -13,7 +13,11 @@ import {
   McpError,
 } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
-import { buildGenerationConfig, VALID_PRESETS } from "./generation-config.js";
+import {
+  buildGenerationConfig,
+  VALID_BACKGROUNDS,
+  VALID_PRESETS,
+} from "./generation-config.js";
 import {
   extensionForMimeType,
   isVectorMimeType,
@@ -26,9 +30,10 @@ const { version: PACKAGE_VERSION } = createRequire(import.meta.url)(
   "../package.json",
 ) as { version: string };
 
-const DEFAULT_MODEL = "gemini-nano-banana-2.1";
+const DEFAULT_MODEL = "gemini-nano-banana-3";
 const SUPPORTED_MODELS = [
   DEFAULT_MODEL,
+  "gemini-nano-banana-2.1",
   "gemini-3.1-flash-image",
   "gemini-3.1-flash-lite-image",
   "gemini-2.5-flash-image",
@@ -63,7 +68,7 @@ const ConfigSchema = z.object({
 
 type Config = z.infer<typeof ConfigSchema>;
 
-const MODEL_DESCRIPTION = `Model to use. "${DEFAULT_MODEL}" (default, Nano Banana 2.1 — pro quality at Flash speed), "gemini-3.1-flash-image" (Nano Banana 2, previous default), "gemini-3.1-flash-lite-image" (Nano Banana 2 Lite — fastest and cheapest, 1K output only), "gemini-2.5-flash-image" (legacy fast), or "gemini-3-pro-image" (Nano Banana Pro, highest quality)`;
+const MODEL_DESCRIPTION = `Model to use. "${DEFAULT_MODEL}" (default, Nano Banana 3 — newest; supports background, svg and upscale_image), "gemini-nano-banana-2.1" (Nano Banana 2.1, previous default), "gemini-3.1-flash-image" (Nano Banana 2), "gemini-3.1-flash-lite-image" (Nano Banana 2 Lite — fastest and cheapest, 1K output only), "gemini-2.5-flash-image" (legacy fast), or "gemini-3-pro-image" (Nano Banana Pro)`;
 
 const ModelOpt = z
   .enum(SUPPORTED_MODELS)
@@ -92,7 +97,7 @@ const ThinkingLevelOpt = z
   .enum(VALID_THINKING_LEVELS)
   .optional()
   .describe(
-    `How much the model reasons before drawing. "minimal" is fastest and cheapest; "high" is best for complex prompts (infographics, text in images, several consistent characters). Default: the model's own ("medium" on "${DEFAULT_MODEL}"). "gemini-3.1-flash-image" and "gemini-3.1-flash-lite-image" accept only "minimal" or "high"; "gemini-2.5-flash-image" does not support thinking levels.`,
+    `How much the model reasons before drawing. "minimal" is fastest and cheapest; "high" is best for complex prompts (infographics, text in images, several consistent characters). Default: the model's own ("medium" on "${DEFAULT_MODEL}" and "gemini-nano-banana-2.1"). "gemini-3.1-flash-image" and "gemini-3.1-flash-lite-image" accept only "minimal" or "high"; "gemini-2.5-flash-image" does not support thinking levels.`,
   );
 
 // Google rejects Search grounding on this model (checked against the live API).
@@ -103,6 +108,20 @@ const UseGoogleSearchOpt = z
   .optional()
   .describe(
     `Enable Google Search grounding for fact-aware image generation. Not supported on "${NO_GROUNDING_MODEL}".`,
+  );
+
+const BackgroundOpt = z
+  .enum(VALID_BACKGROUNDS)
+  .optional()
+  .describe(
+    `Background of the output image. "transparent" returns a PNG with an alpha channel (for logos, stickers, cut-outs); "opaque" forces a filled background; "auto" lets the model decide. Supported on "${DEFAULT_MODEL}".`,
+  );
+
+const SvgOpt = z
+  .boolean()
+  .optional()
+  .describe(
+    `Return the image as a layered SVG (editable vector, one group per element) plus a PNG preview. The SVG is saved and its path returned; the PNG preview is shown and can be edited further with continue_editing. Supported on "${DEFAULT_MODEL}".`,
   );
 
 const ConfigureGeminiShape = {
@@ -122,6 +141,8 @@ const GenerateImageShape = {
   imageSize: ImageSizeOpt,
   useGoogleSearch: UseGoogleSearchOpt,
   thinkingLevel: ThinkingLevelOpt,
+  background: BackgroundOpt,
+  svg: SvgOpt,
 };
 
 const EditImageShape = {
@@ -145,6 +166,8 @@ const EditImageShape = {
   imageSize: ImageSizeOpt,
   useGoogleSearch: UseGoogleSearchOpt,
   thinkingLevel: ThinkingLevelOpt,
+  background: BackgroundOpt,
+  svg: SvgOpt,
 };
 
 const ContinueEditingShape = {
@@ -161,6 +184,8 @@ const ContinueEditingShape = {
   imageSize: ImageSizeOpt,
   useGoogleSearch: UseGoogleSearchOpt,
   thinkingLevel: ThinkingLevelOpt,
+  background: BackgroundOpt,
+  svg: SvgOpt,
 };
 
 interface ImagePart {
@@ -447,6 +472,8 @@ class NanoBananaMCP {
       imageSize,
       useGoogleSearch,
       thinkingLevel,
+      background,
+      svg,
     } = args;
     const resolvedModel = this.resolveModel(model);
 
@@ -464,6 +491,8 @@ class NanoBananaMCP {
         imageSize,
         useGoogleSearch,
         thinkingLevel,
+        background,
+        task: svg ? "svg_layering" : undefined,
       });
 
       const response = await this.genAI!.models.generateContent({
@@ -500,6 +529,8 @@ class NanoBananaMCP {
       imageSize,
       useGoogleSearch,
       thinkingLevel,
+      background,
+      svg,
     } = args;
     const resolvedModel = this.resolveModel(model);
 
@@ -554,6 +585,8 @@ class NanoBananaMCP {
         imageSize,
         useGoogleSearch,
         thinkingLevel,
+        background,
+        task: svg ? "svg_layering" : undefined,
       });
 
       const response = await this.genAI!.models.generateContent({

@@ -27,7 +27,30 @@ class IntegrationTester {
       await this.testDependencies();
       await this.testBuildProcess();
       await this.testServerVersion();
-      await this.testGenerateForwardsOptions();
+      await this.testToolCallRejected(
+        "generate_image forwards options",
+        "generate_image",
+        {
+          prompt: "test",
+          model: "gemini-3.1-flash-lite-image",
+          useGoogleSearch: true,
+        },
+        "Google Search grounding is not supported",
+      );
+      // background is new: it must parse and not stop options reaching the handler.
+      await this.testToolCallRejected(
+        "edit_image forwards options with background",
+        "edit_image",
+        {
+          imagePath: "/nonexistent/x.png",
+          prompt: "test",
+          model: "gemini-3.1-flash-lite-image",
+          useGoogleSearch: true,
+          background: "transparent",
+          svg: true,
+        },
+        "Google Search grounding is not supported",
+      );
       await this.testRegistryMetadata();
       await this.testConfigurationHandling();
       await this.testToolSchema();
@@ -209,7 +232,14 @@ class IntegrationTester {
   // generate_image once forwarded only some of its inputs to the handler,
   // silently dropping useGoogleSearch and thinkingLevel. Grounding on
   // the Lite model must be rejected before any API call, so a fake key is enough.
-  private async testGenerateForwardsOptions(): Promise<void> {
+  // Calls a tool with a fake key and expects a rejection that happens before
+  // any API call, proving the arguments reached the handler.
+  private async testToolCallRejected(
+    label: string,
+    toolName: string,
+    args: object,
+    expected: string,
+  ): Promise<void> {
     return new Promise<void>((resolve) => {
       const server = spawn("node", ["dist/index.js"], {
         stdio: "pipe",
@@ -224,11 +254,11 @@ class IntegrationTester {
       const finish = (passed: boolean, message: string) => {
         clearTimeout(timer);
         server.kill();
-        this.addResult("generate_image forwards options", passed, message);
+        this.addResult(label, passed, message);
         resolve();
       };
       const timer = setTimeout(
-        () => finish(false, "generate_image: no reply within 15s"),
+        () => finish(false, `${toolName}: no reply within 15s`),
         15000,
       );
 
@@ -239,14 +269,12 @@ class IntegrationTester {
         const reply = lines.find((l) => l.includes('"id":2'));
         if (!reply) return;
         const text = JSON.stringify(JSON.parse(reply));
-        const rejected = text.includes(
-          "Google Search grounding is not supported",
-        );
+        const rejected = text.includes(expected);
         finish(
           rejected,
           rejected
-            ? "generate_image forwards useGoogleSearch (grounding check ran)"
-            : `generate_image ignored useGoogleSearch: ${text.slice(0, 160)}`,
+            ? `${toolName} rejected as expected`
+            : `${toolName} did not reject: ${text.slice(0, 160)}`,
         );
       });
 
@@ -265,14 +293,7 @@ class IntegrationTester {
       send({
         id: 2,
         method: "tools/call",
-        params: {
-          name: "generate_image",
-          arguments: {
-            prompt: "test",
-            model: "gemini-3.1-flash-lite-image",
-            useGoogleSearch: true,
-          },
-        },
+        params: { name: toolName, arguments: args },
       });
     });
   }
@@ -375,12 +396,16 @@ class IntegrationTester {
         "continue_editing",
         "get_last_image_info",
         "GoogleGenAI",
+        "gemini-nano-banana-3",
         "gemini-nano-banana-2.1",
         "gemini-3.1-flash-image",
         "gemini-3.1-flash-lite-image",
         "gemini-2.5-flash-image",
         "gemini-3-pro-image",
         "thinkingLevel",
+        "background",
+        "svg",
+        "upscale_image",
       ];
 
       for (const element of requiredElements) {
