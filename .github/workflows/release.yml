@@ -17,7 +17,7 @@ jobs:
   mcp-registry:
     needs: release
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 20
     permissions:
       contents: read
       id-token: write # GitHub OIDC login to the MCP Registry, no secret needed
@@ -40,6 +40,17 @@ jobs:
             "https://github.com/modelcontextprotocol/registry/releases/download/v${MCP_PUBLISHER_VERSION}/mcp-publisher_linux_amd64.tar.gz"
           echo "${MCP_PUBLISHER_SHA256}  mcp-publisher.tar.gz" | sha256sum -c -
           tar xzf mcp-publisher.tar.gz mcp-publisher
+      # npm took ~4 min to serve 4.0.0 after publishing; wait before logging in so the
+      # registry token is fresh when we publish.
+      - name: Wait for npm to serve the version
+        run: |
+          pkg="$(jq -r '.packages[0].identifier' server.json)@${GITHUB_REF_NAME#v}"
+          for attempt in $(seq 1 40); do
+            npm view "$pkg" version && exit 0
+            echo "Attempt ${attempt}: $pkg not on npm yet, retrying in 15s"
+            sleep 15
+          done
+          exit 1
       - name: Log in to the MCP Registry
         run: ./mcp-publisher login github-oidc
       - name: Publish to the MCP Registry
