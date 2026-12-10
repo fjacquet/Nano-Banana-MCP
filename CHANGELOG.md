@@ -13,6 +13,8 @@
   `generate_image`, `edit_image` and `continue_editing`. `"transparent"`
   returns a PNG with an alpha channel.
 - `svg` option on the same tools: returns a layered SVG plus a PNG preview.
+  New images came back as pure vector in testing; edits of a photo may keep
+  an embedded bitmap inside the layers.
   The SVG is saved and listed by path; the preview is shown and is what
   `continue_editing` works on.
 - `upscale_image` tool: 1 to 4 images to `2K` / `4K`, or one image to `8K`,

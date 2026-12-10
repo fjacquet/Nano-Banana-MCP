@@ -121,7 +121,7 @@ const SvgOpt = z
   .boolean()
   .optional()
   .describe(
-    `Return the image as a layered SVG (editable vector, one group per element) plus a PNG preview. The SVG is saved and its path returned; the PNG preview is shown and can be edited further with continue_editing. Supported on "${DEFAULT_MODEL}".`,
+    `Return the image as a layered SVG (one named group per element) plus a PNG preview. New images tend to come back as true vector shapes; edits of a photo may keep bitmap layers embedded in the SVG. The SVG is saved and its path returned; the PNG preview is shown and can be edited further with continue_editing. Supported on "${DEFAULT_MODEL}".`,
   );
 
 const ConfigureGeminiShape = {
